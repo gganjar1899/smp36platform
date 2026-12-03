@@ -363,8 +363,24 @@ export default function NilaiLegerPage() {
       .filter((v): v is number => v !== null && v !== undefined)
     const semua = [...nilaiTugas, ...nilaiUh, ...nilaiManual]
     if (semua.length === 0) return null
-    return semua.reduce((a, b) => a + b, 0)
+    // Total dinyatakan dalam skala 0–100: jumlah nilai dibagi nilai maksimal yang mungkin (jumlah komponen × 100),
+    // lalu dikali 100. Jadi tidak pernah lebih dari 100 berapa pun banyaknya kolom.
+    const jumlah = semua.reduce((a, b) => a + b, 0)
+    const persen = (jumlah / (semua.length * 100)) * 100
+    return Math.min(100, Math.max(0, Math.round(persen * 100) / 100))
   }
+
+  // Penanda nilai belum lengkap: kosong (belum diisi) atau 0 (kemungkinan belum dinilai / tidak mengumpulkan)
+  const nilaiKomponen = (nisn: string): (number | null | undefined)[] => {
+    const siswaId = userIdByNisn[nisn]
+    return [
+      ...tugasKolom.map(t => nilaiTugasMap[nisn]?.[t.id]),
+      ...uhKolom.map(u => nilaiUhMap[nisn]?.[u.id]),
+      ...kolomManualAktif.map(k => (siswaId ? nilaiManualMap[k.id]?.[siswaId] : null)),
+    ]
+  }
+  const jumlahKosong = (nisn: string) => nilaiKomponen(nisn).filter(v => v === null || v === undefined).length
+  const jumlahNol = (nisn: string) => nilaiKomponen(nisn).filter(v => v === 0).length
 
   const handleTerapkanKeFormatif = () => {
     setNilaiMap(prev => {
@@ -803,14 +819,23 @@ export default function NilaiLegerPage() {
                     <tbody className="divide-y divide-gray-100">
                       {siswaList.map(s => (
                         <tr key={s.id} className="hover:bg-gray-50/60 transition">
-                          <td className="px-4 py-3 font-medium text-gray-700 text-sm">{s.nama}</td>
+                          <td className="px-4 py-3 font-medium text-gray-700 text-sm">
+                            {s.nama}
+                            {(jumlahKosong(s.nisn) + jumlahNol(s.nisn)) > 0 && (
+                              <span className="block mt-1 text-xs font-medium text-amber-700">
+                                ⚠ {jumlahKosong(s.nisn) > 0 && `${jumlahKosong(s.nisn)} belum diisi`}
+                                {jumlahKosong(s.nisn) > 0 && jumlahNol(s.nisn) > 0 && ' · '}
+                                {jumlahNol(s.nisn) > 0 && `${jumlahNol(s.nisn)} bernilai 0`}
+                              </span>
+                            )}
+                          </td>
                           {tugasKolom.map(t => (
-                            <td key={t.id} className="px-3 py-3 text-center text-sm text-gray-600">
+                            <td key={t.id} className={`px-3 py-3 text-center text-sm text-gray-600 ${nilaiTugasMap[s.nisn]?.[t.id] === 0 ? 'bg-red-50' : (nilaiTugasMap[s.nisn]?.[t.id] ?? null) === null ? 'bg-amber-50' : ''}`}>
                               {nilaiTugasMap[s.nisn]?.[t.id] ?? <span className="text-gray-300">-</span>}
                             </td>
                           ))}
                           {uhKolom.map(u => (
-                            <td key={u.id} className="px-3 py-3 text-center text-sm text-gray-600">
+                            <td key={u.id} className={`px-3 py-3 text-center text-sm text-gray-600 ${nilaiUhMap[s.nisn]?.[u.id] === 0 ? 'bg-red-50' : (nilaiUhMap[s.nisn]?.[u.id] ?? null) === null ? 'bg-amber-50' : ''}`}>
                               {nilaiUhMap[s.nisn]?.[u.id] ?? <span className="text-gray-300">-</span>}
                             </td>
                           ))}
@@ -823,14 +848,16 @@ export default function NilaiLegerPage() {
                                   defaultValue={val ?? ''}
                                   onBlur={e => handleSimpanNilaiManual(k.id, s.nisn, e.target.value === '' ? null : Number(e.target.value))}
                                   placeholder="-"
-                                  className="w-16 text-center px-2 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                                  title={val === 0 ? 'Nilai 0 — pastikan memang 0, bukan belum dinilai' : (val === null || val === undefined) ? 'Belum diisi' : ''}
+                                  className={`w-16 text-center px-2 py-1.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${val === 0 ? 'bg-red-50 border-red-300 text-red-700' : (val === null || val === undefined) ? 'bg-amber-50 border-amber-300' : 'border-gray-200'}`} />
                               </td>
                             )
                           })}
                           <td className="px-3 py-3" />
                           <td className="px-4 py-3 text-center">
                             {totalHarian(s.nisn) !== null ? (
-                              <span className="inline-block px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-sm font-bold">
+                              <span className={`inline-block px-2.5 py-1 rounded-lg text-sm font-bold ${(jumlahKosong(s.nisn) + jumlahNol(s.nisn)) > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}
+                                title={(jumlahKosong(s.nisn) + jumlahNol(s.nisn)) > 0 ? 'Ada nilai yang belum masuk / bernilai 0 — periksa dulu' : ''}>
                                 {totalHarian(s.nisn)}
                               </span>
                             ) : (
@@ -839,7 +866,7 @@ export default function NilaiLegerPage() {
                           </td>
                           <td className="px-4 py-3 text-center">
                             {rataHarian(s.nisn) !== null ? (
-                              <span className="inline-block px-2.5 py-1 rounded-lg bg-[#1a3a6b]/10 text-[#1a3a6b] text-sm font-bold">
+                              <span className={`inline-block px-2.5 py-1 rounded-lg text-sm font-bold ${(jumlahKosong(s.nisn) + jumlahNol(s.nisn)) > 0 ? 'bg-amber-100 text-amber-800' : 'bg-[#1a3a6b]/10 text-[#1a3a6b]'}`}>
                                 {rataHarian(s.nisn)}
                               </span>
                             ) : (
@@ -851,6 +878,13 @@ export default function NilaiLegerPage() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 mb-3">
+                <span className="font-semibold text-gray-600">Keterangan warna:</span>
+                <span><span className="inline-block w-3 h-3 rounded bg-amber-100 border border-amber-300 align-middle mr-1" />Belum diisi (tidak ikut dihitung)</span>
+                <span><span className="inline-block w-3 h-3 rounded bg-red-100 border border-red-300 align-middle mr-1" />Bernilai 0 (ikut dihitung)</span>
+                <span><span className="inline-block w-3 h-3 rounded bg-amber-100 align-middle mr-1" />Total/Rata-rata kuning = ada nilai yang belum lengkap</span>
               </div>
 
               {tugasKolom.length === 0 && uhKolom.length === 0 && (
