@@ -75,6 +75,9 @@ export default function NilaiLegerPage() {
   const [editLabelValue, setEditLabelValue] = useState('')
   const [targetFormatif, setTargetFormatif] = useState(1)
   const [sumberNilaiLeger, setSumberNilaiLeger] = useState<'total' | 'rata'>('total')
+  // Pilihan tampilan Nilai Harian (default = perilaku lama: Total = jumlah poin, tanpa penanda warna)
+  const [totalSkala100, setTotalSkala100] = useState(false)
+  const [tampilPenanda, setTampilPenanda] = useState(false)
   const [terapkanMsg, setTerapkanMsg] = useState('')
   const [guruId, setGuruId] = useState('')
 
@@ -363,9 +366,9 @@ export default function NilaiLegerPage() {
       .filter((v): v is number => v !== null && v !== undefined)
     const semua = [...nilaiTugas, ...nilaiUh, ...nilaiManual]
     if (semua.length === 0) return null
-    // Total dinyatakan dalam skala 0–100: jumlah nilai dibagi nilai maksimal yang mungkin (jumlah komponen × 100),
-    // lalu dikali 100. Jadi tidak pernah lebih dari 100 berapa pun banyaknya kolom.
     const jumlah = semua.reduce((a, b) => a + b, 0)
+    if (!totalSkala100) return jumlah // default: jumlah poin (cocok untuk skor mentah dengan maksimal berbeda-beda)
+    // Opsi "Skala 0–100": jumlah dibagi (jumlah komponen × 100) × 100, anggap tiap kolom bernilai maksimal 100
     const persen = (jumlah / (semua.length * 100)) * 100
     return Math.min(100, Math.max(0, Math.round(persen * 100) / 100))
   }
@@ -379,8 +382,8 @@ export default function NilaiLegerPage() {
       ...kolomManualAktif.map(k => (siswaId ? nilaiManualMap[k.id]?.[siswaId] : null)),
     ]
   }
-  const jumlahKosong = (nisn: string) => nilaiKomponen(nisn).filter(v => v === null || v === undefined).length
-  const jumlahNol = (nisn: string) => nilaiKomponen(nisn).filter(v => v === 0).length
+  const jumlahKosong = (nisn: string) => !tampilPenanda ? 0 : nilaiKomponen(nisn).filter(v => v === null || v === undefined).length
+  const jumlahNol = (nisn: string) => !tampilPenanda ? 0 : nilaiKomponen(nisn).filter(v => v === 0).length
 
   const handleTerapkanKeFormatif = () => {
     setNilaiMap(prev => {
@@ -830,12 +833,12 @@ export default function NilaiLegerPage() {
                             )}
                           </td>
                           {tugasKolom.map(t => (
-                            <td key={t.id} className={`px-3 py-3 text-center text-sm text-gray-600 ${nilaiTugasMap[s.nisn]?.[t.id] === 0 ? 'bg-red-50' : (nilaiTugasMap[s.nisn]?.[t.id] ?? null) === null ? 'bg-amber-50' : ''}`}>
+                            <td key={t.id} className={`px-3 py-3 text-center text-sm text-gray-600 ${!tampilPenanda ? '' : nilaiTugasMap[s.nisn]?.[t.id] === 0 ? 'bg-red-50' : (nilaiTugasMap[s.nisn]?.[t.id] ?? null) === null ? 'bg-amber-50' : ''}`}>
                               {nilaiTugasMap[s.nisn]?.[t.id] ?? <span className="text-gray-300">-</span>}
                             </td>
                           ))}
                           {uhKolom.map(u => (
-                            <td key={u.id} className={`px-3 py-3 text-center text-sm text-gray-600 ${nilaiUhMap[s.nisn]?.[u.id] === 0 ? 'bg-red-50' : (nilaiUhMap[s.nisn]?.[u.id] ?? null) === null ? 'bg-amber-50' : ''}`}>
+                            <td key={u.id} className={`px-3 py-3 text-center text-sm text-gray-600 ${!tampilPenanda ? '' : nilaiUhMap[s.nisn]?.[u.id] === 0 ? 'bg-red-50' : (nilaiUhMap[s.nisn]?.[u.id] ?? null) === null ? 'bg-amber-50' : ''}`}>
                               {nilaiUhMap[s.nisn]?.[u.id] ?? <span className="text-gray-300">-</span>}
                             </td>
                           ))}
@@ -849,7 +852,7 @@ export default function NilaiLegerPage() {
                                   onBlur={e => handleSimpanNilaiManual(k.id, s.nisn, e.target.value === '' ? null : Number(e.target.value))}
                                   placeholder="-"
                                   title={val === 0 ? 'Nilai 0 — pastikan memang 0, bukan belum dinilai' : (val === null || val === undefined) ? 'Belum diisi' : ''}
-                                  className={`w-16 text-center px-2 py-1.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${val === 0 ? 'bg-red-50 border-red-300 text-red-700' : (val === null || val === undefined) ? 'bg-amber-50 border-amber-300' : 'border-gray-200'}`} />
+                                  className={`w-16 text-center px-2 py-1.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${!tampilPenanda ? 'border-gray-200' : val === 0 ? 'bg-red-50 border-red-300 text-red-700' : (val === null || val === undefined) ? 'bg-amber-50 border-amber-300' : 'border-gray-200'}`} />
                               </td>
                             )
                           })}
@@ -880,11 +883,21 @@ export default function NilaiLegerPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 mb-3">
-                <span className="font-semibold text-gray-600">Keterangan warna:</span>
-                <span><span className="inline-block w-3 h-3 rounded bg-amber-100 border border-amber-300 align-middle mr-1" />Belum diisi (tidak ikut dihitung)</span>
-                <span><span className="inline-block w-3 h-3 rounded bg-red-100 border border-red-300 align-middle mr-1" />Bernilai 0 (ikut dihitung)</span>
-                <span><span className="inline-block w-3 h-3 rounded bg-amber-100 align-middle mr-1" />Total/Rata-rata kuning = ada nilai yang belum lengkap</span>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-gray-600 mb-3">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={totalSkala100} onChange={e => setTotalSkala100(e.target.checked)} />
+                  <span>Total skala 0–100 <span className="text-gray-400">(kalau mati: Total = jumlah poin)</span></span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={tampilPenanda} onChange={e => setTampilPenanda(e.target.checked)} />
+                  <span>Tandai nilai belum lengkap</span>
+                </label>
+                {tampilPenanda && (
+                  <>
+                    <span><span className="inline-block w-3 h-3 rounded bg-amber-100 border border-amber-300 align-middle mr-1" />Belum diisi (tidak dihitung)</span>
+                    <span><span className="inline-block w-3 h-3 rounded bg-red-100 border border-red-300 align-middle mr-1" />Bernilai 0 (dihitung)</span>
+                  </>
+                )}
               </div>
 
               {tugasKolom.length === 0 && uhKolom.length === 0 && (
